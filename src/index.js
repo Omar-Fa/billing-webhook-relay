@@ -8,6 +8,7 @@ const { pool } = require('./db/pool');
 const { requireApiKey } = require('./middleware/auth');
 const invoicesRouter = require('./routes/invoices');
 const dlqRouter = require('./routes/dlq');
+const metricsRouter = require('./routes/metrics');
 const { closeQueues } = require('./queues/webhookQueue');
 const { startWebhookWorker } = require('./worker');
 
@@ -99,6 +100,7 @@ app.post('/mock-receiver', (req, res) => {
 app.use('/api', requireApiKey);
 app.use('/api/invoices', invoicesRouter);
 app.use('/api/dlq', dlqRouter);
+app.use('/api/metrics', metricsRouter);
 
 app.use((_req, res) => {
   return res.status(404).json({ error: 'Not found.' });
