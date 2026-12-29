@@ -5,6 +5,8 @@ require('dotenv').config();
 const express = require('express');
 const Redis = require('ioredis');
 const { pool } = require('./db/pool');
+const { requireApiKey } = require('./middleware/auth');
+const invoicesRouter = require('./routes/invoices');
 
 const PORT = Number(process.env.PORT) || 3000;
 const REDIS_URL = process.env.REDIS_URL;
@@ -47,6 +49,7 @@ async function checkRedis() {
 }
 
 const app = express();
+app.use(express.json());
 
 app.get('/health', async (_req, res) => {
   const [postgresUp, redisUp] = await Promise.all([
@@ -61,6 +64,33 @@ app.get('/health', async (_req, res) => {
     postgres: postgresUp ? 'up' : 'down',
     redis: redisUp ? 'up' : 'down',
   });
+});
+
+app.use('/api', requireApiKey);
+app.use('/api/invoices', invoicesRouter);
+
+app.use((_req, res) => {
+  return res.status(404).json({ error: 'Not found.' });
+});
+
+app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    return res.status(400).json({ error: 'Invalid JSON payload.' });
+  }
+
+  const statusCode =
+    Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+      ? err.statusCode
+      : Number.isInteger(err.status) && err.status >= 400 && err.status < 600
+        ? err.status
+        : 500;
+
+  if (statusCode >= 500) {
+    console.error('Unhandled error:', err.message);
+  }
+
+  const message = statusCode >= 500 ? 'Internal server error.' : err.message;
+  return res.status(statusCode).json({ error: message });
 });
 
 const server = app.listen(PORT, () => {
