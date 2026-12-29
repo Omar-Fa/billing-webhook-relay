@@ -1,0 +1,20 @@
+{
+  "name": "billing-webhook-relay",
+  "version": "1.0.0",
+  "description": "Multi-tenant billing and outbound webhook relay service",
+  "type": "commonjs",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22 <23"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "private": true,
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "ioredis": "^6.2.0",
+    "pg": "^8.23.1"
+  }
+}
