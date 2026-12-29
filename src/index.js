@@ -7,6 +7,9 @@ const Redis = require('ioredis');
 const { pool } = require('./db/pool');
 const { requireApiKey } = require('./middleware/auth');
 const invoicesRouter = require('./routes/invoices');
+const dlqRouter = require('./routes/dlq');
+const { closeQueues } = require('./queues/webhookQueue');
+const { startWebhookWorker } = require('./worker');
 
 const PORT = Number(process.env.PORT) || 3000;
 const REDIS_URL = process.env.REDIS_URL;
@@ -66,8 +69,36 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+app.post('/mock-receiver', (req, res) => {
+  const failQuery = String(req.query.fail || '').toLowerCase() === 'true';
+  const failHeader =
+    String(req.get('X-Simulate-Fail') || '').toLowerCase() === 'true';
+
+  const eventType = req.get('X-Webhook-Event') || 'unknown';
+  const eventId = req.get('X-Webhook-Event-Id') || 'unknown';
+  const signature = req.get('X-Webhook-Signature') || 'missing';
+  const attempt = req.get('X-Webhook-Attempt') || 'unknown';
+
+  if (failQuery || failHeader) {
+    console.log(
+      `[mock-receiver] Simulating 500 failure (event=${eventType}, id=${eventId}, attempt=${attempt})`
+    );
+    return res
+      .status(500)
+      .json({ error: 'Simulated webhook receiver failure.' });
+  }
+
+  console.log(
+    `[mock-receiver] Received webhook (event=${eventType}, id=${eventId}, attempt=${attempt}, signature=${signature}):`,
+    JSON.stringify(req.body)
+  );
+
+  return res.status(200).json({ received: true });
+});
+
 app.use('/api', requireApiKey);
 app.use('/api/invoices', invoicesRouter);
+app.use('/api/dlq', dlqRouter);
 
 app.use((_req, res) => {
   return res.status(404).json({ error: 'Not found.' });
@@ -92,6 +123,8 @@ app.use((err, _req, res, _next) => {
   const message = statusCode >= 500 ? 'Internal server error.' : err.message;
   return res.status(statusCode).json({ error: message });
 });
+
+const webhookWorker = startWebhookWorker();
 
 const server = app.listen(PORT, () => {
   console.log(`Server listening on port ${PORT}`);
@@ -118,6 +151,22 @@ async function shutdown(signal) {
     });
   } catch (err) {
     console.error('Error closing HTTP server:', err.message);
+    exitCode = 1;
+  }
+
+  if (webhookWorker) {
+    try {
+      await webhookWorker.close();
+    } catch (err) {
+      console.error('Error closing webhook worker:', err.message);
+      exitCode = 1;
+    }
+  }
+
+  try {
+    await closeQueues();
+  } catch (err) {
+    console.error('Error closing BullMQ queues:', err.message);
     exitCode = 1;
   }
 

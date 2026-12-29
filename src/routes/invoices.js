@@ -1,8 +1,9 @@
 'use strict';
 
-const crypto = require('crypto');
 const express = require('express');
+const crypto = require('crypto');
 const { pool } = require('../db/pool');
+const { enqueueWebhookDelivery } = require('../queues/webhookQueue');
 
 const router = express.Router();
 
@@ -148,11 +149,43 @@ router.post('/:id/pay', async (req, res) => {
     await client.query('COMMIT');
     inTransaction = false;
 
-    return res.status(200).json({
+    const event = buildPaidEvent(updatedInvoice);
+
+    const endpointsResult = await pool.query(
+      `SELECT id, target_url, signing_secret
+       FROM webhook_endpoints
+       WHERE tenant_id = $1 AND is_active = TRUE`,
+      [req.tenant.id]
+    );
+
+    let webhooksEnqueued = 0;
+    let webhookEnqueueFailures = 0;
+
+    for (const endpoint of endpointsResult.rows) {
+      try {
+        await enqueueWebhookDelivery(event, endpoint);
+        webhooksEnqueued += 1;
+      } catch (enqueueErr) {
+        webhookEnqueueFailures += 1;
+        console.error(
+          `Failed to enqueue webhook for endpoint ${endpoint.id}:`,
+          enqueueErr.message
+        );
+      }
+    }
+
+    const responseBody = {
       invoice: updatedInvoice,
-      event: buildPaidEvent(updatedInvoice),
+      event,
       idempotent_replay: false,
-    });
+      webhooks_enqueued: webhooksEnqueued,
+    };
+
+    if (webhookEnqueueFailures > 0) {
+      responseBody.webhook_enqueue_failures = webhookEnqueueFailures;
+    }
+
+    return res.status(200).json(responseBody);
   } catch (err) {
     if (inTransaction) {
       try {
