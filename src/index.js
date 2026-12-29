@@ -3,20 +3,11 @@
 require('dotenv').config();
 
 const express = require('express');
-const { Pool } = require('pg');
 const Redis = require('ioredis');
+const { pool } = require('./db/pool');
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATABASE_URL = process.env.DATABASE_URL;
 const REDIS_URL = process.env.REDIS_URL;
-
-const pool = DATABASE_URL
-  ? new Pool({
-      connectionString: DATABASE_URL,
-      connectionTimeoutMillis: 2000,
-      query_timeout: 2000,
-    })
-  : null;
 
 const redis = REDIS_URL
   ? new Redis(REDIS_URL, {
@@ -26,12 +17,6 @@ const redis = REDIS_URL
       enableOfflineQueue: false,
     })
   : null;
-
-if (pool) {
-  pool.on('error', (err) => {
-    console.error('PostgreSQL pool error:', err.message);
-  });
-}
 
 if (redis) {
   redis.on('error', (err) => {
