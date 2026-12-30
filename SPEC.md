@@ -14,7 +14,8 @@ A multi-tenant backend that manages API keys, invoices, and reliable outbound we
 ## Environment Variables (`.env.example`)
 
 - `PORT=3000`
-- `DATABASE_URL=postgres://postgres:postgres@postgres:5432/billing_relay`
+- `POSTGRES_PASSWORD=replace-with-local-password`
+- `DATABASE_URL=postgres://postgres:replace-with-local-password@postgres:5432/billing_relay`
 - `REDIS_URL=redis://redis:6379`
 
 ## Database Schema (PostgreSQL)

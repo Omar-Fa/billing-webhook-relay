@@ -36,7 +36,8 @@ cp .env.example .env
 Default `.env.example` values:
 ```env
 PORT=3000
-DATABASE_URL=postgres://postgres:postgres@postgres:5432/billing_relay
+POSTGRES_PASSWORD=replace-with-local-password
+DATABASE_URL=postgres://postgres:replace-with-local-password@postgres:5432/billing_relay
 REDIS_URL=redis://redis:6379
 ```
 
@@ -145,4 +146,5 @@ src/
 GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main` on Node.js 22:
 - Installs dependencies (`npm ci` when `package-lock.json` is present)
 - Runs `node --check` on every `.js` file in `src/`
+- Runs unit tests (`npm test` / `node --test`)
 - Validates `docker-compose.yml` with `docker compose config --quiet`
